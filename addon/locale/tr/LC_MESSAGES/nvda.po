@@ -1,0 +1,30 @@
+msgid ""
+msgstr ""
+"Language: tr\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "All settings in one tree..."
+msgstr "Tüm ayarlar tek ağaçta..."
+
+msgid "All settings"
+msgstr "Tüm ayarlar"
+
+msgid "Apply your changes to the current profile before switching?"
+msgstr "Profil değiştirilmeden önce değişiklikleriniz geçerli profile uygulansın mı?"
+
+msgid "Help for this setting:"
+msgstr "Bu ayarla ilgili yardım:"
+
+msgid "No help for this item."
+msgstr "Bu öğe için yardım yok."
+
+msgid "Opens all NVDA settings in one tree"
+msgstr "Tüm NVDA ayarlarını tek ağaçta açar"
+
+msgid "{label} unavailable"
+msgstr "{label} kullanılamıyor"
+
+msgid "{text} (unavailable)"
+msgstr "{text} (kullanılamıyor)"
