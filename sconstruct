@@ -155,11 +155,17 @@ poFiles: list[FS.File] = [dir.File(os.path.join("LC_MESSAGES", "nvda.po")) for d
 def _updatePoFiles(target, source, env):
 	import subprocess
 
+	# Prefer the up-to-date gettext: an old GnuWin32 msgmerge on PATH cannot read msgctxt.
+	programFiles = os.environ.get("ProgramFiles", r"C:\Program Files")
+	msgmerge = os.path.join(programFiles, "gettext-iconv", "bin", "msgmerge.exe")
+	if not os.path.isfile(msgmerge):
+		msgmerge = "msgmerge"
+
 	potFile = str(source[0])
 	for poFile in poFiles:
 		print(f"Updating {poFile}")
 		subprocess.run(
-			["msgmerge", "--update", "--backup=off", str(poFile), potFile],
+			[msgmerge, "--update", "--backup=off", str(poFile), potFile],
 			check=True,
 		)
 

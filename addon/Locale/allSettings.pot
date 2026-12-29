@@ -1,0 +1,84 @@
+# SOME DESCRIPTIVE TITLE.
+# Copyright (C) YEAR THE PACKAGE'S COPYRIGHT HOLDER
+# This file is distributed under the same license as the PACKAGE package.
+# FIRST AUTHOR <EMAIL@ADDRESS>, YEAR.
+#
+#, fuzzy
+msgid ""
+msgstr ""
+"Project-Id-Version: 'allSettings' '1.0.0'\n"
+"Report-Msgid-Bugs-To: 'nvda-translations@groups.io'\n"
+"POT-Creation-Date: 2026-12-29 17:02+0300\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language-Team: LANGUAGE <LL@li.org>\n"
+"Language: \n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=CHARSET\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+#. NVDA's own string, as used in the Input Gestures dialog.
+#: addon\globalPlugins\allSettings\dialog.py:66
+msgctxt "inputGestures"
+msgid "&Filter by:"
+msgstr ""
+
+#: addon\globalPlugins\allSettings\dialog.py:98
+#: addon\globalPlugins\allSettings\__init__.py:49
+msgid "All settings"
+msgstr ""
+
+#: addon\globalPlugins\allSettings\dialog.py:123
+msgid "Help for this setting:"
+msgstr ""
+
+#. "normal configuration" is translated by NVDA itself.
+#: addon\globalPlugins\allSettings\dialog.py:241
+#: addon\globalPlugins\allSettings\dialog.py:281
+#: addon\globalPlugins\allSettings\dialog.py:305
+msgid "normal configuration"
+msgstr ""
+
+#: addon\globalPlugins\allSettings\dialog.py:269
+msgid "No help for this item."
+msgstr ""
+
+#: addon\globalPlugins\allSettings\dialog.py:285
+msgid "Apply your changes to the current profile before switching?"
+msgstr ""
+
+#: addon\globalPlugins\allSettings\dialog.py:490
+msgid "{label} unavailable"
+msgstr ""
+
+#: addon\globalPlugins\allSettings\mirror.py:53
+msgid "{text} (unavailable)"
+msgstr ""
+
+#: addon\globalPlugins\allSettings\__init__.py:24
+msgid "All settings in one tree..."
+msgstr ""
+
+#: addon\globalPlugins\allSettings\__init__.py:49
+msgid "Opens all NVDA settings in one tree"
+msgstr ""
+
+#. Add-on summary/title, usually the user visible name of the add-on
+#. Translators: Summary/title for this add-on
+#: buildVars.py:15
+msgid "All settings in one tree"
+msgstr ""
+
+#. Add-on description
+#. Translators: Long description to be shown for this add-on
+#: buildVars.py:19
+msgid "Browse and change NVDA settings from a single searchable tree."
+msgstr ""
+
+#. Brief changelog for this version
+#. Translators: what's new content for the add-on version
+#: buildVars.py:26
+msgid ""
+"\n"
+"Initial Release\n"
+msgstr ""

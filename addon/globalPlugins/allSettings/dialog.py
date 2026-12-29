@@ -95,6 +95,7 @@ def _activeProfileName():
 
 
 class AllSettingsDialog(SettingsDialog):
+	# Translators: Title of the dialog, and the category of its command in the Input Gestures dialog.
 	title = _("All settings")
 	# No help of its own, so controls without help show none.
 	helpId = ""
@@ -120,6 +121,7 @@ class AllSettingsDialog(SettingsDialog):
 		helper.addItem(self.tree, flag=wx.EXPAND, proportion=1)
 
 		self.helpCtrl = helper.addLabeledControl(
+			# Translators: Label of the read-only field that shows the User Guide text for the selected item.
 			_("Help for this setting:"),
 			wx.TextCtrl,
 			size=self.scaleSize((600, 120)),
@@ -266,6 +268,7 @@ class AllSettingsDialog(SettingsDialog):
 			# Reading a category's help must not build its panel.
 			panel = self.panels[index]
 			text = helpText(panel) if panel else sectionFor(self.classes[index].helpId)
+		# Translators: Shown in the help field when the User Guide has nothing for the selected item.
 		text = text or _("No help for this item.")
 		if self.helpCtrl.GetValue() != text:
 			self.helpCtrl.ChangeValue(text)
@@ -282,6 +285,7 @@ class AllSettingsDialog(SettingsDialog):
 			return
 		if self.changed:
 			answer = gui.messageBox(
+				# Translators: Question asked when there are unsaved changes and the user presses Ctrl+Shift+N to edit the normal configuration.
 				_("Apply your changes to the current profile before switching?"),
 				self.title,
 				wx.YES_NO | wx.CANCEL | wx.ICON_QUESTION,
@@ -487,6 +491,7 @@ class AllSettingsDialog(SettingsDialog):
 			return
 		panelIndex, entry = data
 		if not entry.control.IsEnabled():
+			# Translators: Spoken when the user tries to change a setting that is disabled. {label} is the name of the setting.
 			ui.message(_("{label} unavailable").format(label=entry.label))
 			return
 		wasCheck = entry.checked() is not None

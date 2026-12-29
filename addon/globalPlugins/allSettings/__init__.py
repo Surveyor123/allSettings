@@ -21,6 +21,7 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 		if globalVars.appArgs.secure:
 			return
 		icon = gui.mainFrame.sysTrayIcon
+		# Translators: Item in NVDA's Preferences menu that opens the dialog with all settings.
 		self._menuItem = icon.preferencesMenu.Append(wx.ID_ANY, _("All settings in one tree..."))
 		icon.Bind(wx.EVT_MENU, self._open, self._menuItem)
 
@@ -46,6 +47,8 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 
 		gui.mainFrame.popupSettingsDialog(create)
 
+	# Translators: Description of a command, shown in the Input Gestures dialog.
+	# Translators: Title of the dialog, and the category of its command in the Input Gestures dialog.
 	@script(description=_("Opens all NVDA settings in one tree"), category=_("All settings"))
 	def script_openAllSettings(self, gesture):
 		if not globalVars.appArgs.secure:

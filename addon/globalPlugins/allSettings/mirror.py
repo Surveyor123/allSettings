@@ -50,6 +50,7 @@ class Entry:
 		elif self.kind in ("number", "text", "combo"):
 			text = f"{self.label}: {self.control.GetValue()}"
 		if not self.control.IsEnabled():
+			# Translators: Shown for a disabled setting in the tree. {text} is the setting and its value.
 			text = _("{text} (unavailable)").format(text=text)
 		return text
 

@@ -1,30 +1,86 @@
 msgid ""
 msgstr ""
+"Report-Msgid-Bugs-To: 'nvda-translations@groups.io'\n"
+"POT-Creation-Date: 2026-12-29 18:22+0300\n"
 "Language: tr\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
-msgid "All settings in one tree..."
-msgstr "Tüm ayarlar tek ağaçta..."
+#. NVDA's own string, as used in the Input Gestures dialog.
+#: addon\globalPlugins\allSettings\dialog.py:66
+msgctxt "inputGestures"
+msgid "&Filter by:"
+msgstr "&Anahtar ifade:"
 
+#. Translators: Title of the dialog, and the category of its command in the Input Gestures dialog.
+#: addon\globalPlugins\allSettings\dialog.py:99
+#: addon\globalPlugins\allSettings\__init__.py:52
 msgid "All settings"
 msgstr "Tüm ayarlar"
 
-msgid "Apply your changes to the current profile before switching?"
-msgstr "Profil değiştirilmeden önce değişiklikleriniz geçerli profile uygulansın mı?"
-
+#. Translators: Label of the read-only field that shows the User Guide text for the selected item.
+#: addon\globalPlugins\allSettings\dialog.py:125
 msgid "Help for this setting:"
 msgstr "Bu ayarla ilgili yardım:"
 
+#. "normal configuration" is translated by NVDA itself.
+#: addon\globalPlugins\allSettings\dialog.py:243
+#: addon\globalPlugins\allSettings\dialog.py:284
+#: addon\globalPlugins\allSettings\dialog.py:309
+msgid "normal configuration"
+msgstr "normal konfigürasyon"
+
+#. Translators: Shown in the help field when the User Guide has nothing for the selected item.
+#: addon\globalPlugins\allSettings\dialog.py:272
 msgid "No help for this item."
 msgstr "Bu öğe için yardım yok."
 
-msgid "Opens all NVDA settings in one tree"
-msgstr "Tüm NVDA ayarlarını tek ağaçta açar"
+#. Translators: Question asked when there are unsaved changes and the user presses Ctrl+Shift+N to edit the normal configuration.
+#: addon\globalPlugins\allSettings\dialog.py:289
+msgid "Apply your changes to the current profile before switching?"
+msgstr ""
+"Profil değiştirilmeden önce değişiklikleriniz geçerli profile uygulansın mı?"
 
+#. Translators: Spoken when the user tries to change a setting that is disabled. {label} is the name of the setting.
+#: addon\globalPlugins\allSettings\dialog.py:495
 msgid "{label} unavailable"
 msgstr "{label} kullanılamıyor"
 
+#. Translators: Shown for a disabled setting in the tree. {text} is the setting and its value.
+#: addon\globalPlugins\allSettings\mirror.py:54
 msgid "{text} (unavailable)"
 msgstr "{text} (kullanılamıyor)"
+
+#. Translators: Item in NVDA's Preferences menu that opens the dialog with all settings.
+#: addon\globalPlugins\allSettings\__init__.py:25
+msgid "All settings in one tree..."
+msgstr "Tüm ayarlar tek ağaçta..."
+
+#. Translators: Description of a command, shown in the Input Gestures dialog.
+#. Translators: Title of the dialog, and the category of its command in the Input Gestures dialog.
+#: addon\globalPlugins\allSettings\__init__.py:52
+msgid "Opens all NVDA settings in one tree"
+msgstr "Tüm NVDA ayarlarını tek ağaçta açar"
+
+#. Add-on summary/title, usually the user visible name of the add-on
+#. Translators: Summary/title for this add-on
+#: buildVars.py:15
+msgid "All settings in one tree"
+msgstr "Tüm ayarlar tek ağaçta"
+
+#. Add-on description
+#. Translators: Long description to be shown for this add-on
+#: buildVars.py:19
+msgid "Browse and change NVDA settings from a single searchable tree."
+msgstr "NVDA ayarlarını aranabilir tek bir ağaçtan görüntüleyin ve değiştirin."
+
+#. Brief changelog for this version
+#. Translators: what's new content for the add-on version
+#: buildVars.py:26
+msgid ""
+"\n"
+"Initial Release\n"
+msgstr ""
+"\n"
+"İlk sürüm\n"
