@@ -17,7 +17,7 @@ from logHandler import log
 from NVDAObjects.IAccessible import IAccessible
 
 from . import mirror
-from .help import helpText, sectionFor
+from .help import addonFor, addonHelp, helpText, sectionFor
 
 addonHandler.initTranslation()
 mirror._ = _
@@ -292,7 +292,17 @@ class AllSettingsDialog(SettingsDialog):
 		data = self.tree.GetItemData(item)
 		index = self._selectedIndex()
 		text = ""
-		if data:
+		addon = addonFor(self.classes[index]) if index is not None else None
+		if addon:
+			# NVDA's User Guide says nothing about add-on settings.
+			if data:
+				entry = data[1]
+				# For an item of a list, the list's own label is the second choice.
+				labels = [entry.label, *entry.path[1:][-1:]]
+			else:
+				labels = [self.tree.GetItemText(item)]
+			text = addonHelp(addon, labels)
+		elif data:
 			text = helpText(data[1].control)
 		elif index is not None:
 			# Reading a category's help must not build its panel.

@@ -84,3 +84,8 @@ msgid ""
 msgstr ""
 "\n"
 "İlk sürüm\n"
+
+
+#. Translators: Heading of help that comes from an add-on. {addon} is its name.
+msgid "Help from {addon}:"
+msgstr "{addon} eklentisinden yardım:"
