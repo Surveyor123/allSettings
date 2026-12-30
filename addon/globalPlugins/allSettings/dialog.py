@@ -1,5 +1,6 @@
 import builtins
 import os
+import time
 import weakref
 
 import addonHandler
@@ -24,6 +25,12 @@ mirror._ = _
 # Tree window handle -> the dialog that owns the tree.
 _dialogs = weakref.WeakValueDictionary()
 _POINTER_MASK = 0xFFFFFFFFFFFFFFFF
+# Wait this long after the last key press before filtering or reading help,
+# so that typing and arrowing are never held up by work that is soon outdated.
+_FILTER_DELAY_MS = 250
+_HELP_DELAY_MS = 150
+# Panels are not built in the background while the user is typing.
+_TYPING_PAUSE_S = 1.0
 
 
 def isOurTree(handle):
@@ -100,9 +107,14 @@ class AllSettingsDialog(SettingsDialog):
 	# No help of its own, so controls without help show none.
 	helpId = ""
 
-	def __init__(self, parent):
+	def __new__(cls, *args, **kwargs):
 		# The plugin makes sure only one is open. Without this, NVDA refuses to
 		# reopen the dialog while a closed instance is still referenced somewhere.
+		# NVDA checks this here, not in __init__.
+		kwargs["multiInstanceAllowed"] = True
+		return super().__new__(cls, *args, **kwargs)
+
+	def __init__(self, parent):
 		super().__init__(
 			parent,
 			resizeable=True,
@@ -140,6 +152,11 @@ class AllSettingsDialog(SettingsDialog):
 		self._groups = {}
 		self._expanded = set()
 		self._builtFiltered = False
+		# Pending timers, and when the filter was last typed in.
+		self._filterTimer = None
+		self._helpTimer = None
+		self._lastTyped = 0.0
+		self._rebuilding = False
 
 		_dialogs[self.tree.GetHandle()] = self
 		self.filterCtrl.Bind(wx.EVT_TEXT, self._onFilterChanged)
@@ -190,6 +207,8 @@ class AllSettingsDialog(SettingsDialog):
 			if not cls.__module__.startswith(_SKIPPED_MODULES)
 		]
 		self.panels = [None] * len(self.classes)
+		# Category index -> [(entry, lower case text to search)].
+		self._cache = {}
 		self._failed = set()
 		# Categories whose settings have been added to the unfiltered tree.
 		self._populated = set()
@@ -218,6 +237,9 @@ class AllSettingsDialog(SettingsDialog):
 	def _preload(self, generation):
 		"""Build the remaining panels one at a time, so that filtering is quick."""
 		if not self or self._closing or generation != self._generation:
+			return
+		if time.monotonic() - self._lastTyped < _TYPING_PAUSE_S:
+			wx.CallLater(500, self._preload, generation)
 			return
 		for index, panel in enumerate(self.panels):
 			if panel is None and index not in self._failed:
@@ -250,7 +272,16 @@ class AllSettingsDialog(SettingsDialog):
 
 	def _onSelectionChanged(self, event):
 		event.Skip()
-		wx.CallAfter(self._updateHelp)
+		if not self._rebuilding:
+			wx.CallAfter(self._onSelected)
+
+	def _onSelected(self):
+		if not self:
+			return
+		self._updateTitle()
+		if self._helpTimer:
+			self._helpTimer.Stop()
+		self._helpTimer = wx.CallLater(_HELP_DELAY_MS, self._updateHelp)
 
 	def _updateHelp(self):
 		if not self:
@@ -258,7 +289,6 @@ class AllSettingsDialog(SettingsDialog):
 		item = self.tree.GetSelection()
 		if not item.IsOk():
 			return
-		self._updateTitle()
 		data = self.tree.GetItemData(item)
 		index = self._selectedIndex()
 		text = ""
@@ -310,6 +340,11 @@ class AllSettingsDialog(SettingsDialog):
 
 	def _restore(self):
 		self._closing = True
+		self._stopFilterTimer()
+		if self._helpTimer:
+			self._helpTimer.Stop()
+			# A kept timer refers back to the dialog and keeps it in memory.
+			self._helpTimer = None
 		settingsDialogs.NvdaSettingsDialogActiveConfigProfile = None
 		config.post_configProfileSwitch.unregister(self._onProfileSwitch)
 		if self._restoreProfile is None:
@@ -327,6 +362,22 @@ class AllSettingsDialog(SettingsDialog):
 	def postInit(self):
 		self.tree.SetFocus()
 
+	def _collected(self, panelIndex, panel):
+		"""Return the entries of a panel, walking its controls only when needed."""
+		cached = self._cache.get(panelIndex)
+		if cached is not None:
+			return cached
+		entries = mirror.collect(panel, [self.classes[panelIndex].title])
+		if type(panel).__name__ == "RemoteSettingsPanel":
+			# NVDA only masks the Remote Access key on secure screens,
+			# but a tree reads it out just by arrowing past.
+			key = getattr(panel, "key", None)
+			for entry in entries:
+				if key is not None and entry.control.GetId() == key.GetId():
+					entry.secret = True
+		cached = self._cache[panelIndex] = [(entry, entry.searchText()) for entry in entries]
+		return cached
+
 	def _visibleEntries(self):
 		needle = self.filterCtrl.GetValue().strip().lower()
 		for panelIndex in range(len(self.classes)):
@@ -336,22 +387,17 @@ class AllSettingsDialog(SettingsDialog):
 			panel = self._panel(panelIndex)
 			if panel is None:
 				continue
-			entries = mirror.collect(panel, [self.classes[panelIndex].title])
-			if type(panel).__name__ == "RemoteSettingsPanel":
-				# NVDA only masks the Remote Access key on secure screens,
-				# but a tree reads it out just by arrowing past.
-				key = getattr(panel, "key", None)
-				for entry in entries:
-					if key is not None and entry.control.GetId() == key.GetId():
-						entry.secret = True
+			collected = self._collected(panelIndex, panel)
 			if needle:
-				found = {entry.key for entry in entries if entry.matches(needle)}
+				found = {entry.key for entry, searchText in collected if needle in searchText}
 				# The Advanced settings stay disabled until a check box is ticked,
 				# so show that check box along with any match from its category.
 				gate = getattr(panel, "enableControlsCheckBox", None)
 				if found and gate is not None:
 					found.add((gate.GetId(), None))
-				entries = [entry for entry in entries if entry.key in found]
+				entries = [entry for entry, _text in collected if entry.key in found]
+			else:
+				entries = [entry for entry, _text in collected]
 			for entry in entries:
 				# Settings that do not apply right now are left out.
 				if entry.control.IsEnabled():
@@ -422,36 +468,43 @@ class AllSettingsDialog(SettingsDialog):
 		selected = self.tree.GetSelection()
 		data = self.tree.GetItemData(selected) if selected.IsOk() else None
 		previousKey = data[1].key if data else self._pendingKey
-		self.tree.DeleteAllItems()
-		self.entriesByHandle = {}
-		self._items = {}
-		self._groups = {}
-		self._groupIndexes = {}
-		self._shape = shape
-		# Set before expanding anything, as _onExpanding reads it.
-		self._builtFiltered = filtered
-		root = self.tree.AddRoot("")
-		byIndex = {}
-		for panelIndex, entry in entries:
-			byIndex.setdefault(panelIndex, []).append(entry)
-		for panelIndex, cls in enumerate(self.classes):
-			if panelIndex in self._failed or (filtered and panelIndex not in byIndex):
-				continue
-			category = self._groupItem(root, panelIndex, [cls.title])
-			for entry in byIndex.get(panelIndex, []):
-				self._appendEntry(panelIndex, entry)
-			if not filtered and panelIndex not in self._populated:
-				# Lets the category be opened before it has any items.
-				self.tree.SetItemHasChildren(category, True)
+		self._rebuilding = True
+		self.tree.Freeze()
+		try:
+			self.tree.Unselect()
+			self.tree.DeleteAllItems()
+			self.entriesByHandle = {}
+			self._items = {}
+			self._groups = {}
+			self._groupIndexes = {}
+			self._shape = shape
+			# Set before expanding anything, as _onExpanding reads it.
+			self._builtFiltered = filtered
+			root = self.tree.AddRoot("")
+			byIndex = {}
+			for panelIndex, entry in entries:
+				byIndex.setdefault(panelIndex, []).append(entry)
+			for panelIndex, cls in enumerate(self.classes):
+				if panelIndex in self._failed or (filtered and panelIndex not in byIndex):
+					continue
+				category = self._groupItem(root, panelIndex, [cls.title])
+				for entry in byIndex.get(panelIndex, []):
+					self._appendEntry(panelIndex, entry)
+				if not filtered and panelIndex not in self._populated:
+					# Lets the category be opened before it has any items.
+					self.tree.SetItemHasChildren(category, True)
 
-		# While filtering, show the matches. Otherwise start with closed categories.
-		if filtered:
-			self.tree.ExpandAll()
-		else:
-			# Parents were added first, so they are expanded before children.
-			for groupKey, item in self._groups.items():
-				if groupKey in self._expanded:
-					self.tree.Expand(item)
+			# While filtering, show the matches. Otherwise start with closed categories.
+			if filtered:
+				self.tree.ExpandAll()
+			else:
+				# Parents were added first, so they are expanded before children.
+				for groupKey, item in self._groups.items():
+					if groupKey in self._expanded:
+						self.tree.Expand(item)
+		finally:
+			self.tree.Thaw()
+			self._rebuilding = False
 		# Selecting an item on Windows can pull focus into the tree,
 		# so only do it when the tree already has focus.
 		self._pendingKey = previousKey
@@ -473,12 +526,38 @@ class AllSettingsDialog(SettingsDialog):
 
 	def _onTreeFocus(self, event):
 		event.Skip()
-		wx.CallAfter(self._selectPending)
+		wx.CallAfter(self._enterTree)
+
+	def _enterTree(self):
+		if not self:
+			return
+		# The tree must match the filter before the user reads it.
+		self._flushFilter()
+		self._selectPending()
 
 	def _onFilterChanged(self, event):
 		event.Skip()
+		self._lastTyped = time.monotonic()
+		self._stopFilterTimer()
+		self._filterTimer = wx.CallLater(_FILTER_DELAY_MS, self._applyFilter)
+
+	def _stopFilterTimer(self):
+		if self._filterTimer:
+			self._filterTimer.Stop()
+			self._filterTimer = None
+
+	def _flushFilter(self):
+		if self._filterTimer:
+			self._stopFilterTimer()
+			self._refresh()
+
+	def _applyFilter(self):
+		self._filterTimer = None
+		if not self or self._closing:
+			return
+		hadFocus = self.filterCtrl.HasFocus()
 		self._refresh()
-		if not self.filterCtrl.HasFocus():
+		if hadFocus and not self.filterCtrl.HasFocus():
 			self.filterCtrl.SetFocus()
 			self.filterCtrl.SetInsertionPointEnd()
 
@@ -498,6 +577,7 @@ class AllSettingsDialog(SettingsDialog):
 		if not mirror.activate(entry, self):
 			return
 		self.changed.add(panelIndex)
+		self._cache.clear()
 		self.tree.SetFocus()
 		# A rebuild moves focus to a new item, which NVDA announces by itself.
 		if not self._refresh() and wasCheck:
@@ -555,6 +635,7 @@ class AllSettingsDialog(SettingsDialog):
 	def onApply(self, evt):
 		if not self._save():
 			return
+		self._cache.clear()
 		self._refresh()
 		super().onApply(evt)
 

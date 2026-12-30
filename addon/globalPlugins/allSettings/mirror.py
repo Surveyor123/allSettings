@@ -54,11 +54,11 @@ class Entry:
 			text = _("{text} (unavailable)").format(text=text)
 		return text
 
-	def matches(self, needle):
+	def searchText(self):
 		parts = [*self.path, self.label]
 		if self.kind in ("choice", "combo"):
 			parts.extend(self.control.GetStrings())
-		return needle in " ".join(parts).lower()
+		return " ".join(parts).lower()
 
 
 def _clean(label):
