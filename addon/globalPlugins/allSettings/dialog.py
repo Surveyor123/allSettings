@@ -16,7 +16,7 @@ from gui.settingsDialogs import NVDASettingsDialog, SettingsDialog
 from logHandler import log
 from NVDAObjects.IAccessible import IAccessible
 
-from . import mirror
+from . import mirror, options
 from .help import addonFor, addonHelp, helpText, sectionFor
 
 addonHandler.initTranslation()
@@ -132,13 +132,20 @@ class AllSettingsDialog(SettingsDialog):
 		)
 		helper.addItem(self.tree, flag=wx.EXPAND, proportion=1)
 
-		self.helpCtrl = helper.addLabeledControl(
-			# Translators: Label of the read-only field that shows the User Guide text for the selected item.
-			_("Help for this setting:"),
-			wx.TextCtrl,
+		# The help field and its label share a panel, so both can be hidden.
+		self.helpPanel = wx.Panel(self)
+		helpSizer = wx.BoxSizer(wx.VERTICAL)
+		# Translators: Label of the read-only field that shows the User Guide text for the selected item.
+		helpSizer.Add(wx.StaticText(self.helpPanel, label=_("Help for this setting:")))
+		self.helpCtrl = wx.TextCtrl(
+			self.helpPanel,
 			size=self.scaleSize((600, 120)),
 			style=wx.TE_MULTILINE | wx.TE_READONLY,
 		)
+		helpSizer.Add(self.helpCtrl, flag=wx.EXPAND)
+		self.helpPanel.SetSizer(helpSizer)
+		helper.addItem(self.helpPanel, flag=wx.EXPAND)
+		self.helpPanel.Show(not options.get("hideHelp"))
 
 		self._closing = False
 		# Bumped on every reload, to stop an older background loading chain.
@@ -152,6 +159,10 @@ class AllSettingsDialog(SettingsDialog):
 		self._groups = {}
 		self._expanded = set()
 		self._builtFiltered = False
+		self._expandAll = options.get("expandAll")
+		# Groups already opened because of that option, so that a group the user
+		# closes afterwards stays closed.
+		self._autoExpanded = set()
 		# Pending timers, and when the filter was last typed in.
 		self._filterTimer = None
 		self._helpTimer = None
@@ -189,6 +200,7 @@ class AllSettingsDialog(SettingsDialog):
 		treeHadFocus = self.tree.HasFocus()
 		self.tree.DeleteAllItems()
 		self._groups = {}
+		self._autoExpanded.clear()
 		self.host.Destroy()
 		self._loadPanels()
 		self._updateTitle()
@@ -244,8 +256,28 @@ class AllSettingsDialog(SettingsDialog):
 		for index, panel in enumerate(self.panels):
 			if panel is None and index not in self._failed:
 				self._panel(index)
+				self._openBuilt(index)
 				wx.CallLater(100, self._preload, generation)
 				return
+
+	def _openBuilt(self, index):
+		"""With all branches expanded, open a category once its panel is ready."""
+		if not self._expandAll or self._builtFiltered or index in self._failed:
+			return
+		category = self._groups.get((index, self.classes[index].title))
+		if category is None:
+			return
+		# Expanding fills the category, through _onExpanding.
+		self.tree.Expand(category)
+		self._autoExpand()
+
+	def _autoExpand(self):
+		"""Open the groups of built panels that have not been opened yet."""
+		# Parents were added first, so they are expanded before children.
+		for groupKey, item in list(self._groups.items()):
+			if groupKey not in self._autoExpanded and self.panels[groupKey[0]] is not None:
+				self._autoExpanded.add(groupKey)
+				self.tree.Expand(item)
 
 	def _selectedIndex(self):
 		item = self.tree.GetSelection()
@@ -284,7 +316,7 @@ class AllSettingsDialog(SettingsDialog):
 		self._helpTimer = wx.CallLater(_HELP_DELAY_MS, self._updateHelp)
 
 	def _updateHelp(self):
-		if not self:
+		if not self or not self.helpPanel.IsShown():
 			return
 		item = self.tree.GetSelection()
 		if not item.IsOk():
@@ -460,6 +492,8 @@ class AllSettingsDialog(SettingsDialog):
 					self._expanded.add(groupKey)
 				else:
 					self._expanded.discard(groupKey)
+		if not filtered and self._expandAll:
+			self._populated.update(i for i, panel in enumerate(self.panels) if panel is not None)
 		if not filtered:
 			self._populated.update(
 				key[0] for key in self._expanded if len(key) == 2 and key[0] < len(self.classes)
@@ -512,6 +546,8 @@ class AllSettingsDialog(SettingsDialog):
 				for groupKey, item in self._groups.items():
 					if groupKey in self._expanded:
 						self.tree.Expand(item)
+				if self._expandAll:
+					self._autoExpand()
 		finally:
 			self.tree.Thaw()
 			self._rebuilding = False
@@ -598,8 +634,30 @@ class AllSettingsDialog(SettingsDialog):
 		if isinstance(focus, TreeItemOverlay):
 			eventHandler.queueEvent("stateChange", focus)
 
+	def _jumpToCategory(self, forward):
+		"""Select the next category, or the start of the current or previous one."""
+		root = self.tree.GetRootItem()
+		selected = self.tree.GetSelection()
+		if not selected.IsOk():
+			return
+		# Find the category that holds the selected item.
+		category = selected
+		while self.tree.GetItemParent(category) != root:
+			category = self.tree.GetItemParent(category)
+		if forward:
+			target = self.tree.GetNextSibling(category)
+		elif category != selected:
+			target = category
+		else:
+			target = self.tree.GetPrevSibling(category)
+		if target.IsOk():
+			self.tree.SelectItem(target)
+			self.tree.EnsureVisible(target)
+
 	def _onTreeKey(self, event):
-		if event.GetKeyCode() == wx.WXK_SPACE:
+		if event.ControlDown() and event.GetKeyCode() in (wx.WXK_LEFT, wx.WXK_RIGHT):
+			self._jumpToCategory(event.GetKeyCode() == wx.WXK_RIGHT)
+		elif event.GetKeyCode() == wx.WXK_SPACE:
 			self._activate()
 		else:
 			event.Skip()
@@ -642,10 +700,24 @@ class AllSettingsDialog(SettingsDialog):
 		self._restore()
 		super().onOk(evt)
 
+	def _applyOptions(self):
+		"""Take over changes to the add-on's own options."""
+		show = not options.get("hideHelp")
+		if show != self.helpPanel.IsShown():
+			self.helpPanel.Show(show)
+			self.Layout()
+		expandAll = options.get("expandAll")
+		if expandAll != self._expandAll:
+			self._expandAll = expandAll
+			self._autoExpanded.clear()
+			# Rebuild the tree, so that the option takes effect.
+			self._shape = None
+
 	def onApply(self, evt):
 		if not self._save():
 			return
 		self._cache.clear()
+		self._applyOptions()
 		self._refresh()
 		super().onApply(evt)
 

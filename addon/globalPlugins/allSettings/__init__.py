@@ -5,10 +5,12 @@ import globalPluginHandler
 import globalVars
 import gui
 import wx
+from gui.settingsDialogs import NVDASettingsDialog
 from NVDAObjects.IAccessible.sysTreeView32 import TreeViewItem
 from scriptHandler import script
 
 from .dialog import AllSettingsDialog, TreeItemOverlay, isOurTree
+from .options import AllSettingsOptionsPanel
 
 addonHandler.initTranslation()
 
@@ -20,12 +22,15 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 		self._dialogRef = None
 		if globalVars.appArgs.secure:
 			return
+		NVDASettingsDialog.categoryClasses.append(AllSettingsOptionsPanel)
 		icon = gui.mainFrame.sysTrayIcon
 		# Translators: Item in NVDA's Preferences menu that opens the dialog with all settings.
 		self._menuItem = icon.preferencesMenu.Append(wx.ID_ANY, _("All settings in one tree..."))
 		icon.Bind(wx.EVT_MENU, self._open, self._menuItem)
 
 	def terminate(self):
+		if AllSettingsOptionsPanel in NVDASettingsDialog.categoryClasses:
+			NVDASettingsDialog.categoryClasses.remove(AllSettingsOptionsPanel)
 		if self._menuItem is not None:
 			try:
 				gui.mainFrame.sysTrayIcon.preferencesMenu.Remove(self._menuItem)

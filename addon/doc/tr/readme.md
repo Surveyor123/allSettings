@@ -8,10 +8,15 @@ NVDA menüsü > Tercihler > "Tüm ayarlar tek ağaçta..." ile açılır. Girdi 
 
 * Ayarlarını görmek için bir kategoriyi açın.
 * Tüm kategorilerde aramak için filtre alanına yazın.
+* Ağaçta kategoriler arasında atlamak için Ctrl+Sol veya Sağ oka basın.
 * Seçili ayarı değiştirmek için Boşluk veya Enter'a basın.
 * Seçili öğenin kullanıcı rehberindeki açıklamasını okumak için Sekme'ye basın.
 * O anda geçerli olmayan ayarlar gösterilmez. Parolalar maskelenir.
 * Tamam, Uygula ve İptal düğmeleri NVDA'nın ayar penceresindeki gibi çalışır.
+
+## Seçenekler
+
+NVDA ayarlarındaki "Tüm ayarlar tek ağaçta" kategorisinden tüm dalları açık gösterebilir ve yardım metnini gizleyebilirsiniz.
 
 ## Yapılandırma profilleri
 
