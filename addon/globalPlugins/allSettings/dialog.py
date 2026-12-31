@@ -622,7 +622,9 @@ class AllSettingsDialog(SettingsDialog):
 		wasCheck = entry.checked() is not None
 		if not mirror.activate(entry, self):
 			return
-		self.changed.add(panelIndex)
+		# Choosing a row, which the buttons then act on, changes no setting.
+		if entry.kind not in ("row", "rowChoice"):
+			self.changed.add(panelIndex)
 		self._cache.clear()
 		self.tree.SetFocus()
 		# A rebuild moves focus to a new item, which NVDA announces by itself.

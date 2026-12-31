@@ -26,6 +26,10 @@ class Entry:
 		return (self.control.GetId(), self.index)
 
 	def checked(self):
+		if self.kind == "row":
+			return self.control.IsSelected(self.index)
+		if self.kind == "rowCheck":
+			return self.control.IsItemChecked(self.index)
 		if self.kind == "check":
 			return self.control.IsChecked()
 		if self.kind == "listCheck":
@@ -41,7 +45,12 @@ class Entry:
 
 	def text(self):
 		text = self.label
-		if self.kind == "choice":
+		if self.kind in ("row", "rowCheck"):
+			text = _rowText(self.control, self.index)
+		elif self.kind == "rowChoice":
+			row = self.control.GetFirstSelected()
+			text = f"{self.label}: {_rowText(self.control, row) if row >= 0 else ''}"
+		elif self.kind == "choice":
 			text = f"{self.label}: {self.control.GetStringSelection()}"
 		elif self.secret:
 			# A fixed mask, so the length is not revealed.
@@ -56,6 +65,10 @@ class Entry:
 
 	def searchText(self):
 		parts = [*self.path, self.label]
+		if self.kind in ("row", "rowCheck"):
+			parts.append(_rowText(self.control, self.index))
+		if self.kind == "rowChoice":
+			parts.extend(_rowTexts(self.control))
 		if self.kind in ("choice", "combo"):
 			parts.extend(self.control.GetStrings())
 		return " ".join(parts).lower()
@@ -63,6 +76,25 @@ class Entry:
 
 def _clean(label):
 	return wx.Control.RemoveMnemonics(label).strip().rstrip(":").strip()
+
+
+def _rowText(control, row):
+	"""Return a list row as one line: the first column, then "heading: value" pairs."""
+	if row >= control.GetItemCount():
+		# The row has been removed and the tree is about to be rebuilt.
+		return ""
+	if not control.InReportView():
+		return control.GetItemText(row)
+	parts = [control.GetItemText(row, 0)]
+	for column in range(1, control.GetColumnCount()):
+		value = control.GetItemText(row, column)
+		if value:
+			parts.append(f"{control.GetColumn(column).GetText()}: {value}")
+	return "; ".join(parts)
+
+
+def _rowTexts(control):
+	return [_rowText(control, row) for row in range(control.GetItemCount())]
 
 
 def _sizerLabel(control):
@@ -114,6 +146,14 @@ def collect(window, path):
 			group = [*path, title] if title else path
 			for index in range(child.GetCount()):
 				entries.append(Entry("radio", group, child, _clean(child.GetString(index)), index))
+		elif isinstance(child, wx.ListCtrl):
+			if child.HasFlag(wx.LC_SINGLE_SEL) and not child.HasCheckBoxes():
+				# One item that shows the chosen row, like a combo box.
+				entries.append(Entry("rowChoice", path, child, label))
+			else:
+				kind = "rowCheck" if child.HasCheckBoxes() else "row"
+				for row in range(child.GetItemCount()):
+					entries.append(Entry(kind, [*path, label], child, child.GetItemText(row), row))
 		elif isinstance(child, wx.CheckListBox):
 			for index in range(child.GetCount()):
 				entries.append(Entry("listCheck", [*path, label], child, child.GetString(index), index))
@@ -151,7 +191,28 @@ def _fire(control, eventType, intValue=0, string=""):
 def activate(entry, parent):
 	"""Change the entry's control. Return True if something may have changed."""
 	control = entry.control
-	if entry.kind == "check":
+	if entry.kind == "rowChoice":
+		rows = _rowTexts(control)
+		if not rows:
+			return False
+		current = control.GetFirstSelected()
+		with wx.SingleChoiceDialog(parent, entry.label, entry.label, rows) as dialog:
+			dialog.SetSelection(max(current, 0))
+			if dialog.ShowModal() != wx.ID_OK:
+				return False
+			row = dialog.GetSelection()
+		# The list sends its own events, so the panel's handlers follow.
+		control.Select(row)
+		control.Focus(row)
+	elif entry.kind in ("row", "rowCheck"):
+		row = entry.index
+		if entry.kind == "rowCheck":
+			control.CheckItem(row, not control.IsItemChecked(row))
+		else:
+			# The list sends its own events, so the panel's handlers follow.
+			control.Select(row, on=not control.IsSelected(row))
+			control.Focus(row)
+	elif entry.kind == "check":
 		value = not control.IsChecked()
 		control.SetValue(value)
 		_fire(control, wx.EVT_CHECKBOX, int(value))

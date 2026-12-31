@@ -10,6 +10,7 @@ Open it from NVDA menu > Preferences > "All settings in one tree...". You can al
 * Type in the filter field to search all categories.
 * Press Ctrl+Left or Right arrow in the tree to jump between categories.
 * Press Space or Enter to change the selected setting.
+* A list appears as a single item showing the chosen row. Press Space to choose another; the buttons of that category act on it.
 * Press Tab to read the User Guide text for the selected item.
 * Settings that do not currently apply are hidden. Passwords are masked.
 * Use OK, Apply or Cancel as in NVDA's own settings dialog.
@@ -24,5 +25,5 @@ The title shows which profile you are editing. Press Ctrl+Shift+N to edit the no
 
 ## Limitations
 
-* Multi-column lists and some custom controls are not included.
+* Some custom controls are not included.
 * Earcons and Speech Rules settings are not included; use NVDA's settings dialog.
