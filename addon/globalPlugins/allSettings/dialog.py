@@ -31,6 +31,10 @@ _FILTER_DELAY_MS = 250
 _HELP_DELAY_MS = 150
 # Panels are not built in the background while the user is typing.
 _TYPING_PAUSE_S = 1.0
+# After a button is pressed, its panel may change later, for example when a
+# background update check ends. Look for changes this often, this many times.
+_WATCH_DELAY_MS = 500
+_WATCH_COUNT = 120
 
 
 def isOurTree(handle):
@@ -86,6 +90,20 @@ _NORMAL_ONLY = {
 	"MathSettingsPanel",
 	"PrivacyAndSecuritySettingsPanel",
 }
+
+
+def _signature(window):
+	"""Return a cheap summary of a panel's controls, to notice that they changed."""
+	result = []
+	for child in window.GetChildren():
+		if isinstance(child, wx.TopLevelWindow):
+			continue
+		count = getattr(child, "GetItemCount", None) or getattr(child, "GetCount", None)
+		result.append(
+			(child.GetId(), child.IsShown(), child.IsEnabled(), child.GetLabel(), count() if count else None),
+		)
+		result.extend(_signature(child))
+	return result
 
 
 def _activeProfileName():
@@ -158,6 +176,8 @@ class AllSettingsDialog(SettingsDialog):
 		# Group items of the current tree, and the groups the user had open.
 		self._groups = {}
 		self._expanded = set()
+		# Groups the user closed, which "show all expanded" must not reopen.
+		self._closed = set()
 		self._builtFiltered = False
 		self._expandAll = options.get("expandAll")
 		# Groups already opened because of that option, so that a group the user
@@ -166,6 +186,7 @@ class AllSettingsDialog(SettingsDialog):
 		# Pending timers, and when the filter was last typed in.
 		self._filterTimer = None
 		self._helpTimer = None
+		self._watchTimer = None
 		self._lastTyped = 0.0
 		self._rebuilding = False
 
@@ -175,6 +196,8 @@ class AllSettingsDialog(SettingsDialog):
 		self.tree.Bind(wx.EVT_KEY_DOWN, self._onTreeKey)
 		self.tree.Bind(wx.EVT_TREE_SEL_CHANGED, self._onSelectionChanged)
 		self.tree.Bind(wx.EVT_TREE_ITEM_EXPANDING, self._onExpanding)
+		self.tree.Bind(wx.EVT_TREE_ITEM_EXPANDED, self._onExpanded)
+		self.tree.Bind(wx.EVT_TREE_ITEM_COLLAPSED, self._onCollapsed)
 		self.Bind(wx.EVT_CHAR_HOOK, self._onCharHook)
 		self._updateTitle()
 		self._refresh()
@@ -194,6 +217,39 @@ class AllSettingsDialog(SettingsDialog):
 		if not self or self._closing:
 			return
 		self._updateTitle()
+		# A message box may have just closed, and the controls changed meanwhile.
+		self._checkWatched()
+
+	def _checkWatched(self):
+		"""Update the tree, but only if a panel with a pressed button has changed."""
+		# Try again later while a filter is pending.
+		if self._filterTimer:
+			return
+		changed = False
+		for index, old in list(self._watched.items()):
+			new = _signature(self.panels[index])
+			if new != old:
+				self._watched[index] = new
+				self._cache.pop(index, None)
+				changed = True
+		if changed:
+			self._refresh()
+
+	def _startWatch(self, remaining=_WATCH_COUNT):
+		self._stopWatch()
+		self._watchTimer = wx.CallLater(_WATCH_DELAY_MS, self._watch, remaining)
+
+	def _stopWatch(self):
+		if self._watchTimer:
+			self._watchTimer.Stop()
+		self._watchTimer = None
+
+	def _watch(self, remaining):
+		if not self or self._closing:
+			return
+		self._checkWatched()
+		if remaining > 1:
+			self._startWatch(remaining - 1)
 
 	def _reloadPanels(self):
 		"""Build the panels again so that they show the active profile's values."""
@@ -225,6 +281,8 @@ class AllSettingsDialog(SettingsDialog):
 		# Categories whose settings have been added to the unfiltered tree.
 		self._populated = set()
 		self.changed = set()
+		# Category index -> signature, for panels in which a button was pressed.
+		self._watched = {}
 		self.entriesByHandle = {}
 		self._items = {}
 		self._shape = None
@@ -383,6 +441,7 @@ class AllSettingsDialog(SettingsDialog):
 	def _restore(self):
 		self._closing = True
 		self._stopFilterTimer()
+		self._stopWatch()
 		if self._helpTimer:
 			self._helpTimer.Stop()
 			# A kept timer refers back to the dialog and keeps it in memory.
@@ -441,8 +500,9 @@ class AllSettingsDialog(SettingsDialog):
 			else:
 				entries = [entry for entry, _text in collected]
 			for entry in entries:
-				# Settings that do not apply right now are left out.
-				if entry.control.IsEnabled():
+				# Settings that do not apply right now are left out. Buttons stay,
+				# as they are often disabled only while they work.
+				if entry.control.IsEnabled() or entry.kind == "button":
 					yield panelIndex, entry
 
 	def _shapeOf(self, entries):
@@ -466,6 +526,26 @@ class AllSettingsDialog(SettingsDialog):
 		self.entriesByHandle[int(item.GetID()) & _POINTER_MASK] = entry
 		self._items[entry.key] = item
 
+	def _groupKeyOf(self, event):
+		"""Return the group the user opened or closed, None during our own changes."""
+		event.Skip()
+		if self._rebuilding or self._builtFiltered:
+			return None
+		item = event.GetItem()
+		return next((key for key, group in self._groups.items() if group == item), None)
+
+	def _onExpanded(self, event):
+		key = self._groupKeyOf(event)
+		if key is not None:
+			self._expanded.add(key)
+			self._closed.discard(key)
+
+	def _onCollapsed(self, event):
+		key = self._groupKeyOf(event)
+		if key is not None:
+			self._expanded.discard(key)
+			self._closed.add(key)
+
 	def _onExpanding(self, event):
 		"""Fill in a category the first time it is opened."""
 		event.Skip()
@@ -485,13 +565,6 @@ class AllSettingsDialog(SettingsDialog):
 	def _refresh(self):
 		"""Update item texts in place, rebuilding only if the set of items changed."""
 		filtered = bool(self.filterCtrl.GetValue().strip())
-		# Remember open groups, ignoring the ones a filter opened.
-		if not self._builtFiltered:
-			for groupKey, item in self._groups.items():
-				if self.tree.IsExpanded(item):
-					self._expanded.add(groupKey)
-				else:
-					self._expanded.discard(groupKey)
 		if not filtered and self._expandAll:
 			self._populated.update(i for i, panel in enumerate(self.panels) if panel is not None)
 		if not filtered:
@@ -512,6 +585,10 @@ class AllSettingsDialog(SettingsDialog):
 		selected = self.tree.GetSelection()
 		data = self.tree.GetItemData(selected) if selected.IsOk() else None
 		previousKey = data[1].key if data else self._pendingKey
+		previousGroup = None
+		if selected.IsOk() and not data:
+			previousGroup = next((k for k, item in self._groups.items() if item == selected), None)
+		oldKeys = list(self._items)
 		self._rebuilding = True
 		self.tree.Freeze()
 		try:
@@ -543,8 +620,10 @@ class AllSettingsDialog(SettingsDialog):
 				self.tree.ExpandAll()
 			else:
 				# Parents were added first, so they are expanded before children.
-				for groupKey, item in self._groups.items():
-					if groupKey in self._expanded:
+				for groupKey, item in list(self._groups.items()):
+					built = self.panels[groupKey[0]] is not None
+					wanted = self._expandAll and built and groupKey not in self._closed
+					if wanted or groupKey in self._expanded:
 						self.tree.Expand(item)
 				if self._expandAll:
 					self._autoExpand()
@@ -553,9 +632,18 @@ class AllSettingsDialog(SettingsDialog):
 			self._rebuilding = False
 		# Selecting an item on Windows can pull focus into the tree,
 		# so only do it when the tree already has focus.
+		# If the selected item is gone, stay near it instead of going to the top.
+		if previousKey in oldKeys and previousKey not in self._items:
+			position = oldKeys.index(previousKey)
+			nearby = [*reversed(oldKeys[:position]), *oldKeys[position + 1 :]]
+			previousKey = next((key for key in nearby if key in self._items), None)
 		self._pendingKey = previousKey
 		if self.tree.HasFocus():
-			self._selectPending()
+			if previousGroup in self._groups:
+				self._pendingKey = None
+				self.tree.SelectItem(self._groups[previousGroup])
+			else:
+				self._selectPending()
 		return True
 
 	def _selectPending(self):
@@ -630,6 +718,9 @@ class AllSettingsDialog(SettingsDialog):
 		# A rebuild moves focus to a new item, which NVDA announces by itself.
 		if not self._refresh() and wasCheck:
 			wx.CallAfter(self._announceState)
+		if entry.kind == "button":
+			self._watched[panelIndex] = _signature(self.panels[panelIndex])
+			self._startWatch()
 
 	def _announceState(self):
 		focus = api.getFocusObject()
@@ -693,7 +784,11 @@ class AllSettingsDialog(SettingsDialog):
 				voicePanel = getattr(panel, "voicePanel", None)
 				if voicePanel is not None:
 					# NVDA's handler failed before restoring the voice settings.
-					voicePanel.getSettings().loadSettings()
+					try:
+						voicePanel.getSettings().loadSettings()
+					except Exception:
+						# The synthesizer itself has failed. The dialog must still close.
+						log.exception("Could not reload the voice settings")
 		self.changed = set()
 
 	def onOk(self, evt):
@@ -712,6 +807,7 @@ class AllSettingsDialog(SettingsDialog):
 		if expandAll != self._expandAll:
 			self._expandAll = expandAll
 			self._autoExpanded.clear()
+			self._closed.clear()
 			# Rebuild the tree, so that the option takes effect.
 			self._shape = None
 
